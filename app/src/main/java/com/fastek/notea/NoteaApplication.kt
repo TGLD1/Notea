@@ -13,7 +13,7 @@ class NoteaApplication : Application() {
 
     val enseignantBase: EnseignantDatabase by lazy {
         Room.databaseBuilder(this, EnseignantDatabase::class.java, EnseignantDatabase.NOM_BASE)
-            .addMigrations(EnseignantDatabase.MIGRATION_1_2)
+            .addMigrations(EnseignantDatabase.MIGRATION_1_2, EnseignantDatabase.MIGRATION_2_3)
             .build()
     }
 

@@ -330,8 +330,11 @@ fun OngletsPilules(titres: List<String>, selection: Int, onChoisir: (Int) -> Uni
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    titre, style = MaterialTheme.typography.labelLarge,
-                    color = if (choisi) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    titre,
+                    style = if (titres.size > 4) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                    color = if (choisi) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -420,14 +423,17 @@ fun Champ(
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    erreur: String? = null
 ) {
     OutlinedTextField(
         value = valeur, onValueChange = onChange, modifier = modifier,
         label = { Text(libelle) },
         singleLine = singleLine, minLines = minLines, maxLines = maxLines,
         shape = RoundedCornerShape(14.dp),
-        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions
+        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+        isError = erreur != null,
+        supportingText = if (erreur != null) ({ Text(erreur) }) else null
     )
 }
 
@@ -450,18 +456,19 @@ fun Dialogue(
             .background(Color.Black.copy(alpha = 0.55f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onFermer)
             .imePadding()
-            .padding(24.dp),
+            .padding(horizontal = 16.dp, vertical = 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .widthIn(max = 480.dp)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 8.dp
         ) {
-            Column(Modifier.padding(24.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
                 Text(titre, style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(16.dp))
                 Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { contenu() }

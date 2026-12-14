@@ -72,3 +72,10 @@ fun libelleCourtEvaluation(evaluation: Evaluation, toutes: List<Evaluation>): St
     val rang = toutes.filter { it.type == evaluation.type }.indexOfFirst { it.id == evaluation.id } + 1
     return (if (evaluation.type == TypeNote.DEVOIR) "D" else "I") + rang
 }
+
+/** Rang en français : « 1er », « 2e », « 3e »… ; « — » sans rang. */
+fun formaterRang(rang: Int?): String = when (rang) {
+    null -> "—"
+    1 -> "1er"
+    else -> "${rang}e"
+}

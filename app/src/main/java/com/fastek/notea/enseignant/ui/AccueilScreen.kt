@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -158,15 +165,16 @@ fun AccueilScreen(
 
     if (creation) {
         ClasseDialog(
-            titre = "Nouvelle classe", nomInitial = "", coefficientInitial = 1,
-            onValider = { nom, coefficient -> vm.creerClasse(nom, coefficient); creation = false },
+            titre = "Nouvelle classe", nomInitial = "", coefficientInitial = 1, ppInitial = false,
+            onValider = { nom, coefficient, pp -> vm.creerClasse(nom, coefficient, pp); creation = false },
             onFermer = { creation = false }
         )
     }
     edition?.let { classe ->
         ClasseDialog(
             titre = "Modifier la classe", nomInitial = classe.nom, coefficientInitial = classe.coefficient,
-            onValider = { nom, coefficient -> vm.modifierClasse(classe, nom, coefficient); edition = null },
+            ppInitial = classe.pp,
+            onValider = { nom, coefficient, pp -> vm.modifierClasse(classe, nom, coefficient, pp); edition = null },
             onFermer = { edition = null }
         )
     }
@@ -200,7 +208,7 @@ private fun CarteClasse(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(classe.nom, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    pluriel(apercu.effectif, "élève") + " · coef. ${classe.coefficient}",
+                    pluriel(apercu.effectif, "élève") + " · coef. ${classe.coefficient}" + if (classe.pp) " · PP" else "",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -324,28 +332,51 @@ fun ClasseDialog(
     titre: String,
     nomInitial: String,
     coefficientInitial: Int,
-    onValider: (nom: String, coefficient: Int) -> Unit,
+    ppInitial: Boolean,
+    onValider: (nom: String, coefficient: Int, pp: Boolean) -> Unit,
     onFermer: () -> Unit
 ) {
     var nom by remember { mutableStateOf(nomInitial) }
     var coefficient by remember { mutableStateOf(coefficientInitial.toString()) }
+    var pp by remember { mutableStateOf(ppInitial) }
     val coef = coefficient.toIntOrNull()
+    val focus = LocalFocusManager.current
     Dialogue(
         titre = titre,
         onFermer = onFermer,
         confirmer = {
-            TextButton(enabled = nom.isNotBlank() && coef != null && coef > 0, onClick = { onValider(nom, coef ?: 1) }) {
+            TextButton(enabled = nom.isNotBlank() && coef != null && coef > 0, onClick = { onValider(nom, coef ?: 1, pp) }) {
                 Text("Valider")
             }
         },
         annuler = { TextButton(onClick = onFermer) { Text("Annuler") } }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Champ(nom, { nom = it }, "Nom (ex. 3ème A)")
             Champ(
-                coefficient, { coefficient = it.filter(Char::isDigit) }, "Coefficient de la matière",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                nom, { nom = it }, "Nom (ex. 3ème A)",
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) })
             )
+            Champ(
+                coefficient, { coefficient = it.filter(Char::isDigit).take(2) }, "Coefficient de la matière",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() })
+            )
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { pp = !pp }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Professeur principal de cette classe", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Ajoute l'onglet Bulletin : reçois les fichiers des autres professeurs et construis les bulletins.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = pp, onCheckedChange = { pp = it })
+            }
         }
     }
 }

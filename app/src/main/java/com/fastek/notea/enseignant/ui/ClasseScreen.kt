@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,8 +18,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -56,19 +59,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fastek.notea.diagnostic.Journal
 import com.fastek.notea.data.local.entity.TypeNote
 import com.fastek.notea.enseignant.data.entity.Evaluation
 import com.fastek.notea.enseignant.data.entity.Inscrit
 import com.fastek.notea.enseignant.data.entity.NoteEleve
 import com.fastek.notea.enseignant.data.entity.PeriodeClasse
+import com.fastek.notea.enseignant.data.repository.ResultatReception
+import com.fastek.notea.enseignant.domain.Identite
+import com.fastek.notea.enseignant.domain.NomEleve
+import com.fastek.notea.enseignant.export.BulletinsPdf
+import com.fastek.notea.enseignant.export.EnteteBulletin
+import com.fastek.notea.enseignant.export.PdfTableau
 import com.fastek.notea.enseignant.domain.ListeElevesParser
 import com.fastek.notea.enseignant.importation.ResultatImport
 import com.fastek.notea.enseignant.importation.lireFichierListe
+import com.fastek.notea.enseignant.importation.lireTexteBrut
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 
@@ -84,12 +97,115 @@ fun ClasseScreen(vm: ClasseViewModel, onRetour: () -> Unit) {
     val evaluations by vm.evaluations.collectAsState()
     val notes by vm.notes.collectAsState()
     val resultats by vm.resultats.collectAsState()
+    val bulletins by vm.bulletins.collectAsState()
+    val contexte = LocalContext.current
+    val scope = rememberCoroutineScope()
     var onglet by rememberSaveable { mutableIntStateOf(0) }
     var enSaisie by remember { mutableStateOf<Evaluation?>(null) }
+    var menuPartage by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<String?>(null) }
+    var infoErreur by remember { mutableStateOf(false) }
+    var occupe by remember { mutableStateOf(false) }
+
+    val estPp = classe?.pp == true
+    val titres = if (estPp) listOf("Élèves", "Notes", "Tableau", "Stats", "Bulletin") else listOf("Élèves", "Notes", "Tableau", "Stats")
+    // Si le mode PP est retiré de la classe alors que l'onglet Bulletin est ouvert, on revient aux élèves.
+    val ongletAffiche = if (onglet >= titres.size) 0 else onglet
+    val nomPeriode = professeur?.typeEtablissement?.nomPeriode ?: "Période"
 
     BackHandler(enabled = enSaisie != null) { enSaisie = null }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    fun signaler(texte: String?, erreur: Boolean = false) {
+        info = texte
+        infoErreur = erreur
+    }
+
+    /** Crée un fichier, puis le partage ; l'échec est écrit au journal et montré à l'écran. */
+    fun produire(action: String, travail: suspend () -> Unit) {
+        if (occupe) return
+        scope.launch {
+            occupe = true
+            signaler(null)
+            try {
+                travail()
+                Journal.ok(action)
+            } catch (e: Exception) {
+                Journal.erreur(action, e)
+                signaler("Action impossible : ${e.message ?: e.javaClass.simpleName}", erreur = true)
+            } finally {
+                occupe = false
+            }
+        }
+    }
+
+    fun exporterTableauPdf() {
+        val c = classe ?: return
+        val p = professeur ?: return
+        produire("export.pdf.tableau") {
+            val tableau = construireTableauPdf(c, p, nomPeriode, numero, inscrits, evaluations, notes, resultats)
+            val fichier = creerFichierPdf(contexte, "Tableau_${c.nom}_${nomPeriode}_$numero") { PdfTableau.ecrire(tableau, it) }
+            partagerPdf(contexte, fichier)
+        }
+    }
+
+    fun envoyerAuPp() {
+        val c = classe ?: return
+        val p = professeur ?: return
+        produire("export.fichierPp") {
+            val contenu = vm.fichierPourPp()
+            if (contenu == null) {
+                signaler("Profil introuvable.", erreur = true)
+            } else {
+                val fichier = creerFichierTexte(contexte, "NoteaTrick_${p.matiere}_${c.nom}", "json", contenu)
+                partagerFichier(contexte, fichier, "application/json", "Envoyer au professeur principal")
+            }
+        }
+    }
+
+    fun bulletinsPdf() {
+        val c = classe ?: return
+        val p = professeur ?: return
+        val bc = bulletins.classe ?: return
+        produire("export.pdf.bulletins") {
+            val entete = EnteteBulletin(
+                etablissement = p.etablissement,
+                anneeScolaire = p.anneeScolaire,
+                nomClasse = c.nom,
+                libellePeriode = "$nomPeriode $numero",
+                professeurPrincipal = "${p.prenom} ${p.nom}".trim()
+            )
+            val fichier = creerFichierPdf(contexte, "Bulletins_${c.nom}_${nomPeriode}_$numero") { BulletinsPdf.ecrire(bc, entete, it) }
+            partagerPdf(contexte, fichier)
+        }
+    }
+
+    fun relevePdf() {
+        val c = classe ?: return
+        val p = professeur ?: return
+        val bc = bulletins.classe ?: return
+        produire("export.pdf.releve") {
+            val tableau = construireRelevePdf(bc, c, p, nomPeriode)
+            val fichier = creerFichierPdf(contexte, "Releve_${c.nom}_${nomPeriode}_$numero") { PdfTableau.ecrire(tableau, it) }
+            partagerPdf(contexte, fichier)
+        }
+    }
+
+    val lanceurReception = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val texte = lireTexteBrut(contexte, uri)
+                if (texte == null) {
+                    signaler("Impossible de lire ce fichier.", erreur = true)
+                } else {
+                    vm.recevoirFichier(texte) { resultat ->
+                        signaler(messageReception(resultat), erreur = resultat is ResultatReception.Refuse)
+                    }
+                }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         val saisie = enSaisie
         if (saisie != null) {
             SaisieRapide(
@@ -104,36 +220,90 @@ fun ClasseScreen(vm: ClasseViewModel, onRetour: () -> Unit) {
             EnTete(
                 titre = classe?.nom.orEmpty(),
                 sousTitre = professeur?.matiere,
-                gauche = { BoutonEntete("‹ Retour", onRetour) }
+                gauche = { BoutonEntete("‹ Retour", onRetour) },
+                droite = {
+                    Box {
+                        BoutonEntete(if (occupe) "…" else "Partager ▾") { menuPartage = true }
+                        DropdownMenu(expanded = menuPartage, onDismissRequest = { menuPartage = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Tableau en PDF") },
+                                onClick = { menuPartage = false; exporterTableauPdf() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Envoyer au professeur principal") },
+                                onClick = { menuPartage = false; envoyerAuPp() }
+                            )
+                        }
+                    }
+                }
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PuceInfo("coef. ${classe?.coefficient ?: 1}")
                     PuceInfo(pluriel(inscrits.size, "élève"))
+                    if (estPp) PuceInfo("PP")
                 }
             }
             OngletsPilules(
-                titres = listOf("Élèves", "Notes", "Tableau", "Stats"),
-                selection = onglet,
+                titres = titres,
+                selection = ongletAffiche,
                 onChoisir = { onglet = it },
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)
             )
-            if (onglet != 0) {
+            if (ongletAffiche != 0) {
                 SelecteurPeriode(
                     periodes = periodes,
-                    nomPeriode = professeur?.typeEtablissement?.nomPeriode ?: "Période",
+                    nomPeriode = nomPeriode,
                     numero = numero,
                     onChoisir = vm::choisirPeriode
                 )
             }
+            info?.let { texte ->
+                Text(
+                    texte,
+                    color = if (infoErreur) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (onglet) {
-                    0 -> ElevesTab(inscrits, vm)
-                    1 -> NotesTab(evaluations, notes, inscrits.size, vm, onSaisir = { enSaisie = it })
-                    2 -> GrilleTab(inscrits, evaluations, notes, resultats, onSaisir = vm::saisirNote)
-                    else -> StatsTab(resultats)
+                when (ongletAffiche) {
+                    0 -> Centre { ElevesTab(inscrits, vm) }
+                    1 -> Centre { NotesTab(evaluations, notes, inscrits.size, vm, onSaisir = { enSaisie = it }) }
+                    2 -> GrilleTab(inscrits, evaluations, notes, resultats, onSaisir = vm::saisirNote, onExporterPdf = ::exporterTableauPdf)
+                    3 -> Centre { StatsTab(resultats) }
+                    else -> Centre {
+                        BulletinsTab(
+                            ui = bulletins,
+                            nomPeriode = nomPeriode,
+                            numeroPeriode = numero,
+                            occupe = occupe,
+                            onRecevoir = { lanceurReception.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            onRetirer = vm::retirerReception,
+                            onBulletinsPdf = ::bulletinsPdf,
+                            onRelevePdf = ::relevePdf
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/** Sur une tablette, le contenu reste dans une colonne lisible au lieu de s'étirer sur tout l'écran. */
+@Composable
+private fun Centre(contenu: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) { contenu() }
+    }
+}
+
+private fun messageReception(resultat: ResultatReception): String = when (resultat) {
+    is ResultatReception.Refuse -> resultat.message
+    is ResultatReception.Recu -> buildString {
+        append(if (resultat.remplace) "Fichier de ${resultat.matiere} mis à jour" else "Fichier de ${resultat.matiere} reçu")
+        if (resultat.professeur.isNotBlank()) append(" (${resultat.professeur})")
+        append(" : ${resultat.rapproches} élève(s) reconnu(s) sur ${resultat.eleves}.")
+        if (resultat.avertissement != null) append("\n").append(resultat.avertissement)
     }
 }
 
@@ -162,20 +332,26 @@ private fun ElevesTab(inscrits: List<Inscrit>, vm: ClasseViewModel) {
     var collage by remember { mutableStateOf(false) }
     var edition by remember { mutableStateOf<Inscrit?>(null) }
     var texteImporte by remember { mutableStateOf("") }
+    var reconnu by remember { mutableStateOf(false) }
+    var lecture by remember { mutableStateOf(false) }
     var messageImport by remember { mutableStateOf<String?>(null) }
+    var infoAjout by remember { mutableStateOf<String?>(null) }
     val contexte = LocalContext.current
     val scope = rememberCoroutineScope()
     val lanceurImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
+                lecture = true
                 when (val resultat = lireFichierListe(contexte, uri)) {
                     is ResultatImport.Texte -> {
                         messageImport = null
                         texteImporte = resultat.contenu
+                        reconnu = resultat.reconnu
                         collage = true
                     }
                     is ResultatImport.Erreur -> messageImport = resultat.message
                 }
+                lecture = false
             }
         }
     }
@@ -184,24 +360,29 @@ private fun ElevesTab(inscrits: List<Inscrit>, vm: ClasseViewModel) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BoutonPlein("＋  Ajouter", { ajout = true }, Modifier.weight(1f))
-                BoutonContour("Coller une liste", { texteImporte = ""; collage = true }, Modifier.weight(1f))
+                BoutonContour("Coller une liste", { texteImporte = ""; reconnu = false; collage = true }, Modifier.weight(1f))
             }
             BoutonContour(
-                "Importer un fichier CSV ou Excel",
+                if (lecture) "Lecture du document…" else "Importer un fichier (Excel, CSV, PDF, photo)",
                 {
                     messageImport = null
+                    infoAjout = null
                     lanceurImport.launch(
                         arrayOf(
-                            "text/csv", "text/plain",
+                            "text/csv", "text/plain", "application/pdf", "image/*",
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                             "application/vnd.ms-excel", "*/*"
                         )
                     )
                 },
-                Modifier.fillMaxWidth()
+                Modifier.fillMaxWidth(),
+                enabled = !lecture
             )
             messageImport?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            infoAjout?.let {
+                Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
             }
         }
         if (inscrits.isEmpty()) {
@@ -239,24 +420,33 @@ private fun ElevesTab(inscrits: List<Inscrit>, vm: ClasseViewModel) {
 
     if (ajout) {
         EleveDialog(
-            titre = "Nouvel élève", initial = null,
-            onValider = { nom, prenom, matricule -> vm.ajouterInscrit(nom, prenom, matricule); ajout = false },
+            titre = "Nouvel élève", initial = null, autres = inscrits,
+            onValider = { nom, prenom, matricule -> vm.ajouterInscrit(nom, prenom, matricule) { ok -> if (ok) ajout = false } },
             onSupprimer = null,
             onFermer = { ajout = false }
         )
     }
     edition?.let { inscrit ->
         EleveDialog(
-            titre = "Modifier l'élève", initial = inscrit,
-            onValider = { nom, prenom, matricule -> vm.modifierInscrit(inscrit, nom, prenom, matricule); edition = null },
+            titre = "Modifier l'élève", initial = inscrit, autres = inscrits.filter { it.id != inscrit.id },
+            onValider = { nom, prenom, matricule -> vm.modifierInscrit(inscrit, nom, prenom, matricule) { ok -> if (ok) edition = null } },
             onSupprimer = { vm.supprimerInscrit(inscrit); edition = null },
             onFermer = { edition = null }
         )
     }
     if (collage) {
         CollageDialog(
-            texteInitial = texteImporte,
-            onAjouter = { texte -> vm.ajouterListe(texte) { collage = false } },
+            texteInitial = texteImporte, existants = inscrits, reconnu = reconnu,
+            onAjouter = { texte ->
+                vm.ajouterListe(texte) { resultat ->
+                    collage = false
+                    infoAjout = if (resultat.doublons > 0) {
+                        pluriel(resultat.ajoutes, "élève") + " ajouté(s), " + pluriel(resultat.doublons, "doublon") + " ignoré(s)."
+                    } else {
+                        null
+                    }
+                }
+            },
             onFermer = { collage = false }
         )
     }
@@ -266,6 +456,7 @@ private fun ElevesTab(inscrits: List<Inscrit>, vm: ClasseViewModel) {
 private fun EleveDialog(
     titre: String,
     initial: Inscrit?,
+    autres: List<Inscrit>,
     onValider: (nom: String, prenom: String, matricule: String) -> Unit,
     onSupprimer: (() -> Unit)?,
     onFermer: () -> Unit
@@ -273,11 +464,19 @@ private fun EleveDialog(
     var nom by remember { mutableStateOf(initial?.nom.orEmpty()) }
     var prenom by remember { mutableStateOf(initial?.prenom.orEmpty()) }
     var matricule by remember { mutableStateOf(initial?.matricule.orEmpty()) }
+    val focus = LocalFocusManager.current
+    val doublon = remember(nom, prenom, matricule, autres) {
+        nom.isNotBlank() && NomEleve.trouverDoublon(
+            Identite(nom.trim(), prenom.trim(), matricule.trim()),
+            autres.map { Identite(it.nom, it.prenom, it.matricule) }
+        ) != null
+    }
+    val valide = nom.isNotBlank() && !doublon
     Dialogue(
         titre = titre,
         onFermer = onFermer,
         confirmer = {
-            TextButton(enabled = nom.isNotBlank(), onClick = { onValider(nom, prenom, matricule) }) { Text("Valider") }
+            TextButton(enabled = valide, onClick = { onValider(nom, prenom, matricule) }) { Text("Valider") }
         },
         annuler = {
             Row {
@@ -289,17 +488,43 @@ private fun EleveDialog(
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Champ(nom, { nom = it }, "Nom")
-            Champ(prenom, { prenom = it }, "Prénoms")
-            Champ(matricule, { matricule = it }, "Matricule (facultatif)")
+            Champ(
+                nom, { nom = it }, "Nom",
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
+                erreur = if (doublon) "Un élève de cette classe porte déjà ce nom." else null
+            )
+            Champ(
+                prenom, { prenom = it }, "Prénoms",
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) })
+            )
+            Champ(
+                matricule, { matricule = it }, "Matricule (facultatif)",
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (valide) onValider(nom, prenom, matricule) else focus.clearFocus() })
+            )
         }
     }
 }
 
 @Composable
-private fun CollageDialog(texteInitial: String, onAjouter: (String) -> Unit, onFermer: () -> Unit) {
+private fun CollageDialog(
+    texteInitial: String,
+    existants: List<Inscrit>,
+    reconnu: Boolean,
+    onAjouter: (String) -> Unit,
+    onFermer: () -> Unit
+) {
     var texte by remember { mutableStateOf(texteInitial) }
-    val nombre = remember(texte) { ListeElevesParser.analyser(texte).size }
+    val eleves = remember(texte) { ListeElevesParser.analyser(texte) }
+    val doublons = remember(eleves, existants) {
+        NomEleve.compterDoublons(
+            eleves.filter { it.nom.isNotBlank() }.map { Identite(it.nom.trim(), it.prenom.trim(), it.matricule.trim()) },
+            existants.map { Identite(it.nom, it.prenom, it.matricule) }
+        )
+    }
+    val nombre = eleves.count { it.nom.isNotBlank() } - doublons
     Dialogue(
         titre = if (texteInitial.isBlank()) "Coller une liste" else "Liste importée",
         onFermer = onFermer,
@@ -308,13 +533,15 @@ private fun CollageDialog(texteInitial: String, onAjouter: (String) -> Unit, onF
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                "Un élève par ligne : « NOM Prénoms », ou séparés par « ; » ou une tabulation.",
+                if (reconnu) "Texte reconnu automatiquement : vérifie et corrige les noms avant d'ajouter."
+                else "Un élève par ligne : « NOM Prénoms », ou séparés par « ; » ou une tabulation.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Champ(texte, { texte = it }, "Liste des élèves", singleLine = false, minLines = 6, maxLines = 10)
             Text(
-                if (nombre > 1) "$nombre élèves détectés" else "$nombre élève détecté",
+                (if (nombre > 1) "$nombre élèves à ajouter" else "$nombre élève à ajouter") +
+                    if (doublons > 0) " · " + pluriel(doublons, "doublon") + " ignoré(s)" else "",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -492,7 +719,8 @@ private fun SaisieRapide(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        itemsIndexed(inscrits, key = { _, i -> i.id }) { _, inscrit ->
+        itemsIndexed(inscrits, key = { _, i -> i.id }) { index, inscrit ->
+            val dernier = index == inscrits.lastIndex
             val texte = textes[inscrit.id].orEmpty()
             val valeur = texte.replace(',', '.').toDoubleOrNull()
             val erreur = texte.isNotEmpty() && (valeur == null || valeur > 20.0)
@@ -534,9 +762,15 @@ private fun SaisieRapide(
                             focusedBorderColor = teinte,
                             unfocusedBorderColor = teinte.copy(alpha = 0.55f)
                         ),
-                        modifier = Modifier.width(92.dp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) })
+                        modifier = Modifier.width(88.dp),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = if (dernier) ImeAction.Done else ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focus.moveFocus(FocusDirection.Down) },
+                            onDone = { focus.clearFocus() }
+                        )
                     )
                 }
             }
@@ -663,13 +897,11 @@ private fun Indicateur(libelle: String, valeur: String, couleur: Color, modifier
 
 // --- Tableau complet des notes ---------------------------------------------------------------------
 
-private val LARGEUR_NOM = 132.dp
-private val LARGEUR_CELLULE = 64.dp
-
 /**
- * Toutes les notes de la période dans un tableau : une ligne par élève, une colonne par évaluation,
- * puis la moyenne et le rang. Les notes se corrigent directement dans les cases ; le tableau défile
- * horizontalement (le nom de l'élève reste visible) et s'enregistre au fil de la frappe.
+ * Toutes les notes de la période dans un tableau : une ligne par élève ; les interrogations, leur moyenne,
+ * les devoirs, puis la moyenne de la période et le rang. Les notes se corrigent directement dans les cases ;
+ * le tableau défile horizontalement (le nom de l'élève reste visible), s'enregistre au fil de la frappe et
+ * adapte la largeur de ses colonnes à l'écran.
  */
 @Composable
 private fun GrilleTab(
@@ -677,7 +909,8 @@ private fun GrilleTab(
     evaluations: List<Evaluation>,
     notes: List<NoteEleve>,
     resultats: ResultatsUi,
-    onSaisir: (evaluationId: Long, inscritId: Long, valeur: Double?) -> Unit
+    onSaisir: (evaluationId: Long, inscritId: Long, valeur: Double?) -> Unit,
+    onExporterPdf: () -> Unit
 ) {
     if (inscrits.isEmpty() || evaluations.isEmpty()) {
         EtatVide(
@@ -688,104 +921,150 @@ private fun GrilleTab(
     }
     val defilement = rememberScrollState()
     val focus = LocalFocusManager.current
+    val interros = remember(evaluations) { evaluations.filter { it.type == TypeNote.INTERROGATION } }
+    val devoirs = remember(evaluations) { evaluations.filter { it.type == TypeNote.DEVOIR } }
     val notesParCase = remember(notes) { notes.associate { (it.evaluationId to it.inscritId) to it.valeur } }
     val lignesParEleve = remember(resultats) { resultats.lignes.associateBy { it.inscrit.id } }
     // Texte en cours de frappe : il masque la valeur enregistrée pour ne pas effacer « 12, » pendant qu'on tape « 12,5 ».
     val saisies = remember(evaluations.map { it.id }) { mutableStateMapOf<Pair<Long, Long>, String>() }
 
-    Column(Modifier.fillMaxSize()) {
-        Text(
-            "I = interrogation · D = devoir · touche une case pour corriger la note",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Élève", Modifier.width(LARGEUR_NOM), style = MaterialTheme.typography.labelMedium)
-            Row(Modifier.weight(1f).horizontalScroll(defilement)) {
-                evaluations.forEach { ev ->
-                    val couleur = if (ev.type == TypeNote.DEVOIR) Couleurs.Orange else Couleurs.BleuVif
-                    Column(Modifier.width(LARGEUR_CELLULE), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            libelleCourtEvaluation(ev, evaluations), color = couleur,
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        Text(
-                            ev.date.format(DateTimeFormatter.ofPattern("dd/MM")),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Text("Moy.", Modifier.width(LARGEUR_CELLULE), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
-                Text("Rang", Modifier.width(LARGEUR_CELLULE), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
-            }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val largeurNom = (maxWidth * 0.3f).coerceIn(96.dp, 168.dp)
+        val largeurCellule = when {
+            maxWidth < 360.dp -> 56.dp
+            maxWidth < 600.dp -> 64.dp
+            else -> 76.dp
         }
-        HorizontalDivider()
-        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-            itemsIndexed(inscrits, key = { _, i -> i.id }) { index, inscrit ->
-                val ligne = lignesParEleve[inscrit.id]?.ligne
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(Modifier.width(LARGEUR_NOM), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${index + 1}.", Modifier.width(28.dp), style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                        Text(
-                            nomComplet(inscrit), style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(Modifier.weight(1f).horizontalScroll(defilement), verticalAlignment = Alignment.CenterVertically) {
-                        evaluations.forEach { ev ->
-                            val cle = ev.id to inscrit.id
-                            val texte = saisies[cle] ?: notesParCase[cle]?.let { formaterNote(it) }.orEmpty()
-                            CelluleNote(
-                                texte = texte,
-                                onChange = { saisi ->
-                                    val propre = filtrerSaisieNote(saisi, texte)
-                                    saisies[cle] = propre
-                                    val v = propre.replace(',', '.').toDoubleOrNull()
-                                    when {
-                                        propre.isEmpty() -> onSaisir(ev.id, inscrit.id, null)
-                                        v != null -> onSaisir(ev.id, inscrit.id, v)
-                                        else -> Unit
-                                    }
-                                },
-                                onSuivant = { focus.moveFocus(FocusDirection.Down) }
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "I = interrogation · D = devoir · touche une case pour corriger la note",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onExporterPdf) { Text("PDF") }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Élève", Modifier.width(largeurNom), style = MaterialTheme.typography.labelMedium)
+                Row(Modifier.weight(1f).horizontalScroll(defilement)) {
+                    interros.forEach { ev -> EnteteEvaluation(ev, evaluations, largeurCellule) }
+                    EnteteColonne("Moy. I", largeurCellule)
+                    devoirs.forEach { ev -> EnteteEvaluation(ev, evaluations, largeurCellule) }
+                    EnteteColonne("Moy.", largeurCellule)
+                    EnteteColonne("Rang", largeurCellule)
+                }
+            }
+            HorizontalDivider()
+            LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                itemsIndexed(inscrits, key = { _, i -> i.id }) { index, inscrit ->
+                    val ligne = lignesParEleve[inscrit.id]?.ligne
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(Modifier.width(largeurNom), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${index + 1}.", Modifier.width(28.dp), style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                nomComplet(inscrit), style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
-                        val moyenne = ligne?.moyenne
-                        val teinte = Couleurs.pourMoyenne(moyenne)
-                        Box(Modifier.width(LARGEUR_CELLULE), contentAlignment = Alignment.Center) {
-                            if (moyenne != null) {
-                                Box(
-                                    Modifier.clip(CircleShape).background(teinte.copy(alpha = 0.14f))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(formaterMoyenne(moyenne), color = teinte, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Row(Modifier.weight(1f).horizontalScroll(defilement), verticalAlignment = Alignment.CenterVertically) {
+                            interros.forEach { ev ->
+                                CelluleEvaluation(ev, inscrit, notesParCase, saisies, largeurCellule, onSaisir) {
+                                    focus.moveFocus(FocusDirection.Down)
                                 }
-                            } else {
-                                Text("—", color = MaterialTheme.colorScheme.outline)
                             }
+                            CelluleMoyenne(ligne?.moyenneInterro, largeurCellule)
+                            devoirs.forEach { ev ->
+                                CelluleEvaluation(ev, inscrit, notesParCase, saisies, largeurCellule, onSaisir) {
+                                    focus.moveFocus(FocusDirection.Down)
+                                }
+                            }
+                            CelluleMoyenne(ligne?.moyenne, largeurCellule)
+                            Text(
+                                ligne?.rang?.toString() ?: "—", Modifier.width(largeurCellule),
+                                textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall
+                            )
                         }
-                        Text(
-                            ligne?.rang?.toString() ?: "—", Modifier.width(LARGEUR_CELLULE),
-                            textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall
-                        )
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             }
         }
     }
 }
 
 @Composable
-private fun CelluleNote(texte: String, onChange: (String) -> Unit, onSuivant: () -> Unit) {
+private fun EnteteColonne(titre: String, largeur: Dp) {
+    Text(titre, Modifier.width(largeur), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+private fun EnteteEvaluation(ev: Evaluation, toutes: List<Evaluation>, largeur: Dp) {
+    val couleur = if (ev.type == TypeNote.DEVOIR) Couleurs.Orange else Couleurs.BleuVif
+    Column(Modifier.width(largeur), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(libelleCourtEvaluation(ev, toutes), color = couleur, style = MaterialTheme.typography.labelLarge)
+        Text(
+            ev.date.format(DateTimeFormatter.ofPattern("dd/MM")),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun CelluleMoyenne(moyenne: Double?, largeur: Dp) {
+    val teinte = Couleurs.pourMoyenne(moyenne)
+    Box(Modifier.width(largeur), contentAlignment = Alignment.Center) {
+        if (moyenne != null) {
+            Box(
+                Modifier.clip(CircleShape).background(teinte.copy(alpha = 0.14f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(formaterMoyenne(moyenne), color = teinte, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        } else {
+            Text("—", color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+@Composable
+private fun CelluleEvaluation(
+    ev: Evaluation,
+    inscrit: Inscrit,
+    notesParCase: Map<Pair<Long, Long>, Double>,
+    saisies: MutableMap<Pair<Long, Long>, String>,
+    largeur: Dp,
+    onSaisir: (evaluationId: Long, inscritId: Long, valeur: Double?) -> Unit,
+    onSuivant: () -> Unit
+) {
+    val cle = ev.id to inscrit.id
+    val texte = saisies[cle] ?: notesParCase[cle]?.let { formaterNote(it) }.orEmpty()
+    CelluleNote(
+        texte = texte,
+        largeur = largeur,
+        onChange = { saisi ->
+            val propre = filtrerSaisieNote(saisi, texte)
+            saisies[cle] = propre
+            val v = propre.replace(',', '.').toDoubleOrNull()
+            when {
+                propre.isEmpty() -> onSaisir(ev.id, inscrit.id, null)
+                v != null -> onSaisir(ev.id, inscrit.id, v)
+                else -> Unit
+            }
+        },
+        onSuivant = onSuivant
+    )
+}
+
+@Composable
+private fun CelluleNote(texte: String, largeur: Dp, onChange: (String) -> Unit, onSuivant: () -> Unit) {
     val valeur = texte.replace(',', '.').toDoubleOrNull()
     val couleur = if (valeur != null) Couleurs.pourMoyenne(valeur) else MaterialTheme.colorScheme.onSurfaceVariant
     BasicTextField(
@@ -796,7 +1075,7 @@ private fun CelluleNote(texte: String, onChange: (String) -> Unit, onSuivant: ()
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
         keyboardActions = KeyboardActions(onNext = { onSuivant() }),
-        modifier = Modifier.width(LARGEUR_CELLULE).padding(horizontal = 3.dp).height(36.dp),
+        modifier = Modifier.width(largeur).padding(horizontal = 3.dp).height(40.dp),
         decorationBox = { champ ->
             Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))

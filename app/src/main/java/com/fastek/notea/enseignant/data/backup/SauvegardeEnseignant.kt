@@ -13,6 +13,7 @@ import com.fastek.notea.enseignant.data.entity.NoteEleve
 import com.fastek.notea.enseignant.data.entity.PeriodeClasse
 import com.fastek.notea.enseignant.data.entity.Professeur
 import com.fastek.notea.enseignant.data.entity.Rappel
+import com.fastek.notea.enseignant.data.entity.ReceptionPp
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -34,6 +35,7 @@ class SauvegardeEnseignant(private val db: EnseignantDatabase) {
         val notes = db.noteEleveDao().obtenirToutes()
         val creneaux = db.creneauDao().obtenirTous()
         val rappels = db.rappelDao().obtenirTous()
+        val receptions = db.receptionPpDao().obtenirToutes()
         return JSONObject().apply {
             put("format", FORMAT)
             put("version", VERSION_FORMAT)
@@ -46,6 +48,7 @@ class SauvegardeEnseignant(private val db: EnseignantDatabase) {
             put("notes", JSONArray().apply { notes.forEach { put(versJson(it)) } })
             put("creneaux", JSONArray().apply { creneaux.forEach { put(versJson(it)) } })
             put("rappels", JSONArray().apply { rappels.forEach { put(versJson(it)) } })
+            put("receptionsPp", JSONArray().apply { receptions.forEach { put(versJson(it)) } })
         }.toString(2)
     }
 
@@ -86,6 +89,7 @@ class SauvegardeEnseignant(private val db: EnseignantDatabase) {
             db.noteEleveDao().insererToutes(d.notes)
             db.creneauDao().insererTous(d.creneaux)
             db.rappelDao().insererTous(d.rappels)
+            db.receptionPpDao().insererToutes(d.receptions)
         }
     }
 
@@ -97,7 +101,8 @@ class SauvegardeEnseignant(private val db: EnseignantDatabase) {
         val evaluations: List<Evaluation>,
         val notes: List<NoteEleve>,
         val creneaux: List<Creneau>,
-        val rappels: List<Rappel>
+        val rappels: List<Rappel>,
+        val receptions: List<ReceptionPp>
     )
 
     private fun lire(contenu: String): Donnees {
@@ -120,6 +125,8 @@ class SauvegardeEnseignant(private val db: EnseignantDatabase) {
             // Les sauvegardes de la version 1 n'ont ni cours ni rappels.
             val creneaux = racine.optJSONArray("creneaux")?.objets()?.map { creneauDepuis(it) }.orEmpty()
             val rappels = racine.optJSONArray("rappels")?.objets()?.map { rappelDepuis(it) }.orEmpty()
+            // Les sauvegardes des versions 1 et 2 n'ont pas de fichiers reçus des autres professeurs.
+            val receptions = racine.optJSONArray("receptionsPp")?.objets()?.map { receptionDepuis(it) }.orEmpty()
 
             val idProfesseurs = professeurs.map { it.id }.toSet()
             val idClasses = classes.map { it.id }.toSet()
@@ -133,10 +140,11 @@ class SauvegardeEnseignant(private val db: EnseignantDatabase) {
                 evaluations.all { it.classeId in idClasses && it.periodeId in idPeriodes } &&
                 notes.all { it.evaluationId in idEvaluations && it.inscritId in idInscrits } &&
                 creneaux.all { it.classeId in idClasses } &&
-                rappels.all { it.creneauId in idCreneaux }
+                rappels.all { it.creneauId in idCreneaux } &&
+                receptions.all { it.classeId in idClasses }
             if (!coherent) throw SauvegardeInvalideException("La sauvegarde est incohérente ou endommagée.")
 
-            return Donnees(professeurs, classes, periodes, inscrits, evaluations, notes, creneaux, rappels)
+            return Donnees(professeurs, classes, periodes, inscrits, evaluations, notes, creneaux, rappels, receptions)
         } catch (e: SauvegardeInvalideException) {
             throw e
         } catch (e: JSONException) {
@@ -166,7 +174,7 @@ class SauvegardeEnseignant(private val db: EnseignantDatabase) {
 
     private fun versJson(c: Classe) = JSONObject().apply {
         put("id", c.id); put("professeurId", c.professeurId); put("nom", c.nom)
-        put("coefficient", c.coefficient); put("ordre", c.ordre)
+        put("coefficient", c.coefficient); put("ordre", c.ordre); put("pp", c.pp)
     }
 
     private fun classeDepuis(o: JSONObject) = Classe(
@@ -174,7 +182,8 @@ class SauvegardeEnseignant(private val db: EnseignantDatabase) {
         professeurId = o.getLong("professeurId"),
         nom = o.getString("nom"),
         coefficient = o.getInt("coefficient"),
-        ordre = o.getInt("ordre")
+        ordre = o.getInt("ordre"),
+        pp = o.optBoolean("pp", false)
     )
 
     private fun versJson(p: PeriodeClasse) = JSONObject().apply {
@@ -255,8 +264,25 @@ class SauvegardeEnseignant(private val db: EnseignantDatabase) {
         actif = o.getBoolean("actif")
     )
 
+    private fun versJson(r: ReceptionPp) = JSONObject().apply {
+        put("id", r.id); put("classeId", r.classeId); put("cle", r.cle); put("matiere", r.matiere)
+        put("professeur", r.professeur); put("coefficient", r.coefficient); put("recuLe", r.recuLe)
+        put("contenu", r.contenu)
+    }
+
+    private fun receptionDepuis(o: JSONObject) = ReceptionPp(
+        id = o.getLong("id"),
+        classeId = o.getLong("classeId"),
+        cle = o.getString("cle"),
+        matiere = o.getString("matiere"),
+        professeur = o.optString("professeur", ""),
+        coefficient = o.getInt("coefficient"),
+        recuLe = o.getLong("recuLe"),
+        contenu = o.getString("contenu")
+    )
+
     companion object {
         const val FORMAT = "notea-enseignant-sauvegarde"
-        const val VERSION_FORMAT = 2
+        const val VERSION_FORMAT = 3
     }
 }

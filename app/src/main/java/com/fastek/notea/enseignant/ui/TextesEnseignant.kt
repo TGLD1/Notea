@@ -24,6 +24,19 @@ object TextesEnseignant {
                         "statistiques, tenir ton emploi du temps avec des rappels pendant tes cours, et exporter un classeur Excel."
                 ),
                 SectionTexte(
+                    "Professeur principal",
+                    "Si tu es professeur principal, indique-le dans les réglages de la classe : un onglet Bulletin apparaît. " +
+                        "Chaque professeur de la classe t'envoie son fichier depuis NoteaTrick (Partager, puis Envoyer au " +
+                        "professeur principal) ; tu le reçois dans l'onglet Bulletin, les élèves sont reconnus par leur nom, " +
+                        "et les bulletins sortent en PDF avec les coefficients, les moyennes générales et les rangs."
+                ),
+                SectionTexte(
+                    "PDF et listes d'élèves",
+                    "Le tableau de notes d'une période s'exporte en PDF. Une liste d'élèves peut être importée depuis un " +
+                        "PDF ou une photo : le texte est reconnu sur ton téléphone, puis tu le vérifies avant de l'ajouter. " +
+                        "Un élève déjà présent dans la classe n'est jamais ajouté deux fois."
+                ),
+                SectionTexte(
                     "Hors ligne et sans compte",
                     "Tout fonctionne sans internet et sans compte. Internet n'est utilisé que pour le don facultatif."
                 ),

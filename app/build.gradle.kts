@@ -18,6 +18,12 @@ android {
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.1.0"
 
+        // La reconnaissance de texte (import de listes en PDF ou en photo) embarque des bibliothèques natives :
+        // on ne garde que les architectures des téléphones et tablettes Android actuels pour limiter le poids.
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
+
         // Clé API PUBLIQUE FedaPay (pk_live_… ou pk_sandbox_…) : injectée à la compilation (secret GitHub
         // FEDAPAY_PUBLIC_KEY ou propriété Gradle fedapayPublicKey). La clé SECRÈTE (sk_…) ne doit jamais
         // entrer dans l'application : la compilation s'arrête si elle y est mise par erreur.
@@ -103,6 +109,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.navigation:navigation-compose:2.8.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Reconnaissance de texte sur l'appareil (modèle embarqué, aucune donnée envoyée) pour importer une liste d'élèves.
+    implementation("com.google.mlkit:text-recognition:16.0.0")
 
     testImplementation("junit:junit:4.13.2")
 }

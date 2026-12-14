@@ -14,13 +14,24 @@ import com.fastek.notea.enseignant.data.entity.Inscrit
 import com.fastek.notea.enseignant.data.entity.NoteEleve
 import com.fastek.notea.enseignant.data.entity.PeriodeClasse
 import com.fastek.notea.enseignant.data.entity.Professeur
+import com.fastek.notea.enseignant.data.entity.ReceptionPp
+import com.fastek.notea.enseignant.data.pp.FichierPp
 import com.fastek.notea.enseignant.data.repository.EnseignantRepository
+import com.fastek.notea.enseignant.data.repository.ResultatAjout
+import com.fastek.notea.enseignant.data.repository.ResultatReception
 import com.fastek.notea.enseignant.domain.ApercuClasse
+import com.fastek.notea.enseignant.domain.BulletinCalculator
+import com.fastek.notea.enseignant.domain.BulletinClasse
 import com.fastek.notea.enseignant.domain.ClasseCalculator
 import com.fastek.notea.enseignant.domain.EleveNotes
+import com.fastek.notea.enseignant.domain.ElevePp
+import com.fastek.notea.enseignant.domain.Identite
+import com.fastek.notea.enseignant.domain.MatierePp
+import com.fastek.notea.enseignant.domain.NomEleve
 import com.fastek.notea.enseignant.domain.ListeElevesParser
 import com.fastek.notea.enseignant.domain.NoteSaisie
 import com.fastek.notea.enseignant.domain.calculerApercu
+import com.fastek.notea.enseignant.domain.moyennesParPeriode
 import com.fastek.notea.enseignant.domain.ResultatPeriode
 import com.fastek.notea.enseignant.domain.LigneResultat
 import com.fastek.notea.enseignant.export.ClasseurExport
@@ -104,13 +115,14 @@ class EnseignantViewModel(private val repo: EnseignantRepository) : ViewModel() 
         repo.mettreAJourProfesseur(professeur)
     }
 
-    fun creerClasse(nom: String, coefficient: Int) = executer("classe.creation") {
-        repo.creerClasseDuProfesseur(nom, coefficient)
+    fun creerClasse(nom: String, coefficient: Int, pp: Boolean = false) = executer("classe.creation") {
+        repo.creerClasseDuProfesseur(nom, coefficient, pp)
     }
 
-    fun modifierClasse(classe: Classe, nom: String, coefficient: Int) = executer("classe.modification") {
-        repo.mettreAJourClasse(classe.copy(nom = nom.trim(), coefficient = coefficient))
-    }
+    fun modifierClasse(classe: Classe, nom: String, coefficient: Int, pp: Boolean = classe.pp) =
+        executer("classe.modification") {
+            repo.mettreAJourClasse(classe.copy(nom = nom.trim(), coefficient = coefficient, pp = pp))
+        }
 
     fun supprimerClasse(classe: Classe) = executer("classe.suppression") {
         repo.supprimerClasse(classe)
@@ -133,6 +145,24 @@ class EnseignantViewModel(private val repo: EnseignantRepository) : ViewModel() 
 }
 
 data class LigneUi(val inscrit: Inscrit, val ligne: LigneResultat)
+
+/** Un fichier de matière du bulletin : la mienne ([reception] nul) ou celle d'un autre professeur. */
+data class SourceBulletin(
+    val reception: ReceptionPp?,
+    val matiere: String,
+    val professeur: String,
+    val coefficient: Int,
+    /** Élèves du fichier reconnus dans la classe, sur [effectif] élèves au total. */
+    val rapproches: Int,
+    val effectif: Int,
+    val inconnus: List<String>
+)
+
+data class BulletinsUi(val sources: List<SourceBulletin>, val classe: BulletinClasse?) {
+    companion object {
+        val VIDE = BulletinsUi(emptyList(), null)
+    }
+}
 
 data class ResultatsUi(val periode: ResultatPeriode, val lignes: List<LigneUi>) {
     companion object {
@@ -192,6 +222,74 @@ class ClasseViewModel(private val repo: EnseignantRepository, private val classe
         ResultatsUi(periode, eleves.zip(periode.lignes).map { (e, l) -> LigneUi(e, l) })
     }.stateIn(viewModelScope, partage, ResultatsUi.VIDE)
 
+    // --- Mode professeur principal : fichiers reçus et bulletins --------------------------------
+
+    val receptions: StateFlow<List<ReceptionPp>> =
+        repo.observerReceptions(classeId).stateIn(viewModelScope, partage, emptyList())
+
+    /** Coefficient de ma matière et mes moyennes de chaque période, remis à jour à chaque note saisie. */
+    private val maMatiere: Flow<Pair<Int, List<ElevePp>>> = combine(
+        inscrits, periodes, repo.observerEvaluationsClasse(classeId), repo.observerNotesClasse(classeId), classe
+    ) { eleves, pers, evals, valeurs, cl ->
+        (cl?.coefficient ?: 1) to moyennesParPeriode(eleves, pers, evals, valeurs, pers.size)
+    }
+
+    /** Bulletins de la période choisie : ma matière (si elle a des notes) et les fichiers reçus des autres professeurs. */
+    val bulletins: StateFlow<BulletinsUi> = combine(
+        inscrits, maMatiere, receptions, numeroChoisi, professeur
+    ) { eleves, moi, recues, numero, prof ->
+        if (prof == null || eleves.isEmpty()) return@combine BulletinsUi.VIDE
+        val identites = eleves.map { Identite(it.nom, it.prenom, it.matricule) }
+        val matieres = mutableListOf<MatierePp>()
+        val sources = mutableListOf<SourceBulletin>()
+        for (reception in recues) {
+            val lu = runCatching { FichierPp.lire(reception.contenu) }.getOrNull() ?: continue
+            val rapprochement = BulletinCalculator.rapprocher(identites, lu.matiere)
+            matieres.add(lu.matiere)
+            sources.add(
+                SourceBulletin(
+                    reception, lu.matiere.matiere, lu.matiere.professeur, lu.matiere.coefficient,
+                    rapprochement.rapproches, lu.matiere.eleves.size, rapprochement.inconnus
+                )
+            )
+        }
+        val remplacee = recues.any { it.cle == NomEleve.cle(prof.matiere) }
+        val aDesMoyennes = moi.second.any { e -> e.moyennes.any { it != null } }
+        if (aDesMoyennes && !remplacee) {
+            val mienne = MatierePp(prof.matiere, "${prof.prenom} ${prof.nom}".trim(), moi.first, moi.second)
+            matieres.add(0, mienne)
+            sources.add(0, SourceBulletin(null, mienne.matiere, mienne.professeur, mienne.coefficient, eleves.size, eleves.size, emptyList()))
+        }
+        if (matieres.isEmpty()) {
+            BulletinsUi(sources, null)
+        } else {
+            val type = prof.typeEtablissement
+            BulletinsUi(sources, BulletinCalculator.calculer(identites, matieres, numero, type.nombrePeriodes, type))
+        }
+    }.stateIn(viewModelScope, partage, BulletinsUi.VIDE)
+
+    /** Enregistre le fichier de classe d'un autre professeur et indique ce qui a été reconnu. */
+    fun recevoirFichier(contenu: String, apres: (ResultatReception) -> Unit) {
+        viewModelScope.launch {
+            val resultat = try {
+                repo.recevoirFichierPp(classeId, contenu)
+            } catch (e: Exception) {
+                ResultatReception.Refuse("Réception impossible (${e.message ?: e.javaClass.simpleName})")
+            }
+            apres(resultat)
+        }
+    }
+
+    fun retirerReception(reception: ReceptionPp) {
+        viewModelScope.launch { repo.supprimerReception(reception) }
+    }
+
+    /** Fichier de ma matière dans cette classe, à envoyer au professeur principal (null si le profil est introuvable). */
+    suspend fun fichierPourPp(): String? {
+        val actuelle = classe.value ?: return null
+        return repo.preparerFichierPp(actuelle)
+    }
+
     fun modifierClasse(nom: String, coefficient: Int) {
         val actuelle = classe.value ?: return
         viewModelScope.launch {
@@ -201,20 +299,26 @@ class ClasseViewModel(private val repo: EnseignantRepository, private val classe
         }
     }
 
-    fun ajouterInscrit(nom: String, prenom: String, matricule: String) {
-        viewModelScope.launch { repo.ajouterInscrit(classeId, nom, prenom, matricule) }
+    /** Ajoute un élève ; [apres] reçoit false si un élève de la classe porte déjà ce nom. */
+    fun ajouterInscrit(nom: String, prenom: String, matricule: String, apres: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { apres(repo.ajouterInscrit(classeId, nom, prenom, matricule) != null) }
     }
 
-    /** Ajoute une liste collée ; retourne le nombre d'élèves ajoutés. */
-    fun ajouterListe(texte: String, apres: (Int) -> Unit) {
+    /** Ajoute une liste collée ; les doublons sont ignorés et comptés dans le résultat. */
+    fun ajouterListe(texte: String, apres: (ResultatAjout) -> Unit) {
         viewModelScope.launch {
             apres(repo.ajouterInscrits(classeId, ListeElevesParser.analyser(texte)))
         }
     }
 
-    fun modifierInscrit(inscrit: Inscrit, nom: String, prenom: String, matricule: String) {
+    /** Modifie un élève ; [apres] reçoit false (rien n'est changé) si un autre élève porte déjà ce nom. */
+    fun modifierInscrit(inscrit: Inscrit, nom: String, prenom: String, matricule: String, apres: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            repo.mettreAJourInscrit(inscrit.copy(nom = nom.trim(), prenom = prenom.trim(), matricule = matricule.trim()))
+            apres(
+                repo.mettreAJourInscrit(
+                    inscrit.copy(nom = nom.trim(), prenom = prenom.trim(), matricule = matricule.trim())
+                )
+            )
         }
     }
 
