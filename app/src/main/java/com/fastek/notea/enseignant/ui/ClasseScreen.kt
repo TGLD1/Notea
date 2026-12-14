@@ -75,7 +75,7 @@ import com.fastek.notea.enseignant.data.entity.PeriodeClasse
 import com.fastek.notea.enseignant.data.repository.ResultatReception
 import com.fastek.notea.enseignant.domain.Identite
 import com.fastek.notea.enseignant.domain.NomEleve
-import com.fastek.notea.enseignant.export.BulletinsPdf
+import com.fastek.notea.enseignant.export.PdfBulletins
 import com.fastek.notea.enseignant.export.EnteteBulletin
 import com.fastek.notea.enseignant.export.PdfTableau
 import com.fastek.notea.enseignant.domain.ListeElevesParser
@@ -174,7 +174,7 @@ fun ClasseScreen(vm: ClasseViewModel, onRetour: () -> Unit) {
                 libellePeriode = "$nomPeriode $numero",
                 professeurPrincipal = "${p.prenom} ${p.nom}".trim()
             )
-            val fichier = creerFichierPdf(contexte, "Bulletins_${c.nom}_${nomPeriode}_$numero") { BulletinsPdf.ecrire(bc, entete, it) }
+            val fichier = creerFichierPdf(contexte, "Bulletins_${c.nom}_${nomPeriode}_$numero") { PdfBulletins.ecrire(bc, entete, it) }
             partagerPdf(contexte, fichier)
         }
     }
