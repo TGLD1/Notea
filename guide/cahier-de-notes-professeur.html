@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gérer ses classes et ses notes : moyennes, rangs et fichier Excel pour les professeurs | FASTEK</title>
+<meta name="description" content="Guide du professeur : organiser ses classes, saisir les notes, calculer moyennes et rangs (formules Excel comprises) et suivre son emploi du temps.">
+<meta name="theme-color" content="#0B2A6B">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="__SITE_URL__/guide/cahier-de-notes-professeur.html">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="FASTEK">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Gérer ses classes et ses notes : moyennes, rangs et fichier Excel pour les professeurs | FASTEK">
+<meta property="og:description" content="Guide du professeur : organiser ses classes, saisir les notes, calculer moyennes et rangs (formules Excel comprises) et suivre son emploi du temps.">
+<meta property="og:url" content="__SITE_URL__/guide/cahier-de-notes-professeur.html">
+<meta property="og:image" content="__SITE_URL__/og-noteatrick.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Gérer ses classes et ses notes — FASTEK">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Gérer ses classes et ses notes : moyennes, rangs et fichier Excel pour les professeurs | FASTEK">
+<meta name="twitter:description" content="Guide du professeur : organiser ses classes, saisir les notes, calculer moyennes et rangs (formules Excel comprises) et suivre son emploi du temps.">
+<meta name="twitter:image" content="__SITE_URL__/og-noteatrick.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"FASTEK","url":"__SITE_URL__/","logo":"__SITE_URL__/icon-512.png","description":"FASTEK conçoit des applications Android légères et utiles, pensées pour le Bénin.","email":"tgldivin@gmail.com","telephone":"+2290164409445","address":{"@type":"PostalAddress","addressLocality":"Ouidah","addressCountry":"BJ"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Gérer ses classes et ses notes","description":"Guide du professeur : organiser ses classes, saisir les notes, calculer moyennes et rangs (formules Excel comprises) et suivre son emploi du temps.","inLanguage":"fr","datePublished":"2026-11-10","dateModified":"2026-12-14","image":"__SITE_URL__/og-noteatrick.png","mainEntityOfPage":"__SITE_URL__/guide/cahier-de-notes-professeur.html","author":{"@type":"Organization","name":"FASTEK"},"publisher":{"@type":"Organization","name":"FASTEK","logo":{"@type":"ImageObject","url":"__SITE_URL__/icon-512.png"}}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Comment calculer la moyenne et le rang dans un fichier Excel ?","acceptedAnswer":{"@type":"Answer","text":"Dans Excel, la moyenne d'une période s'obtient avec SOMME et NB sur la moyenne des interrogations et les devoirs, arrondie avec ARRONDI ; le rang s'obtient avec RANG. NoteaTrick crée ce fichier automatiquement avec les formules déjà écrites."}},{"@type":"Question","name":"Comment exporter le tableau de notes en PDF ?","acceptedAnswer":{"@type":"Answer","text":"Ouvre la classe, choisis l'onglet Tableau puis appuie sur PDF, ou utilise Partager › Tableau en PDF. NoteaTrick crée le document de la période affichée, avec les moyennes, les rangs et les statistiques de la classe."}},{"@type":"Question","name":"Comment traiter un élève absent à un devoir ?","acceptedAnswer":{"@type":"Answer","text":"Ne saisis aucune note : la case reste vide, elle n'est pas comptée et l'élève n'est pas pénalisé. Saisis 0 uniquement pour une vraie note de zéro."}},{"@type":"Question","name":"Comment passer à la nouvelle année scolaire ?","acceptedAnswer":{"@type":"Answer","text":"Archive l'année écoulée (sauvegarde et classeur Excel), puis repars avec des classes vides ou en gardant tes classes et ton emploi du temps. NoteaTrick le fait en un geste."}}]}</script>
+<link rel="stylesheet" href="/style.css">
+<script src="/site.js" defer></script>
+</head>
+<body>
+<header class="entete">
+  <div class="barre">
+    <a class="marque" href="/" aria-label="FASTEK, accueil"><img src="/logo.png" alt="FASTEK" width="640" height="199"></a>
+    <nav aria-label="Navigation principale"><a href="/">Applications</a><a href="/fastnotea/">FastNotea</a><a href="/noteatrick/">NoteaTrick</a><a href="/guide/">Guides</a><a href="mailto:tgldivin@gmail.com">Contact</a></nav>
+  </div>
+  <div class="hero">
+    <h1>Gérer ses classes et ses notes</h1>
+    <p>Organiser ses classes, saisir ses notes, obtenir moyennes, rangs et fichier Excel : la méthode, pas à pas.</p>
+  </div>
+</header>
+<main>
+  <p>Plusieurs classes, des dizaines d'élèves, des interrogations, des devoirs, des moyennes, un rang, un fichier à remettre à l'administration : ce guide propose une méthode simple, qui fonctionne avec Excel ou avec <a href="/noteatrick/">NoteaTrick</a>.</p>
+
+  <h2>1. Organiser ses classes</h2>
+  <p>Crée une classe par groupe d'élèves (par exemple « 3ème A », « 2nde C ») et indique le coefficient de ta matière. Inscris les élèves en collant une liste, un nom par ligne, ou en important un fichier CSV ou Excel : NoteaTrick reconnaît la ligne d'en-tête, le numéro d'ordre et le matricule. Tu peux aussi importer un PDF ou une photo de ta liste (<a href="/guide/importer-liste-eleves.html">voir le guide</a>). Un élève déjà présent dans la classe n'est jamais ajouté deux fois.</p>
+
+  <h2>2. Saisir les notes sans erreur</h2>
+  <ul>
+    <li>Crée une évaluation (interrogation ou devoir, 2 devoirs au maximum par période), puis saisis les notes élève par élève.</li>
+    <li>Une note ne dépasse jamais 20 : NoteaTrick refuse toute saisie au-dessus.</li>
+    <li>Un élève absent : laisse la case <strong>vide</strong>. Une note manquante n'est pas comptée ; un zéro ne se saisit que pour une vraie note de zéro.</li>
+  </ul>
+
+  <h2>3. Calculer les moyennes et les rangs</h2>
+  <p>La moyenne d'une période est <code>(moyenne des interrogations + devoir 1 + devoir 2) ÷ (1 + nombre de devoirs)</code>, comme expliqué dans <a href="/guide/calcul-moyenne-benin.html">le guide du calcul de la moyenne</a>. Le rang classe les élèves par moyenne décroissante ; les ex æquo partagent le même rang (1, 2, 2, 4).</p>
+  <p><strong>Dans Excel (version française)</strong>, si la moyenne des interrogations est en H6 et les devoirs en I6 et J6 :</p>
+  <ul>
+    <li>Moyenne de la période : <code>=ARRONDI(SOMME(H6:J6)/NB(H6:J6);2)</code> — cette écriture couvre aussi les cas sans devoir ou sans interrogation, et ignore les cases vides.</li>
+    <li>Rang dans la classe : <code>=RANG(K6;K$6:K$45)</code> si les moyennes sont en colonne K.</li>
+    <li>Moyenne de la classe : <code>=ARRONDI(MOYENNE(K6:K45);2)</code> et taux de réussite : <code>=NB.SI(K6:K45;"&gt;=10")/NB(K6:K45)</code>.</li>
+  </ul>
+  <p>NoteaTrick génère ce classeur pour toi : une feuille par classe et une synthèse, avec de vraies formules qui se recalculent quand tu corriges une note.</p>
+
+  <h2>4. Voir tout le tableau et l'exporter en PDF</h2>
+  <p>L'onglet Tableau réunit toutes les notes de la période : une ligne par élève, les interrogations, la <strong>moyenne des interrogations</strong>, les devoirs, puis la moyenne de la période et le rang. Les notes se corrigent directement dans les cases. Le bouton PDF (ou Partager ▾ › Tableau en PDF) crée un document prêt à partager ou à imprimer, avec les statistiques de la classe.</p>
+
+  <h2>5. Suivre son emploi du temps</h2>
+  <p>Renseigne tes cours de la semaine (classe, jour, heures, salle) et tu obtiens un tableau clair. Pendant un cours, tu peux programmer un rappel — par exemple « rendre les copies de la 3ème A » — silencieux (notification discrète) ou sonore, chaque semaine ou une seule fois.</p>
+
+  <h2>6. Archiver et recommencer</h2>
+  <p>En fin d'année, archive la sauvegarde et le classeur Excel de l'année, puis repars avec des classes vides ou en conservant tes classes et ton emploi du temps.</p>
+
+  <h2>7. Tu es professeur principal ?</h2>
+  <p>Active « Professeur principal de cette classe » dans les réglages de la classe : chaque professeur t'envoie sa matière, NoteaTrick calcule les moyennes générales et les rangs, et tu édites les bulletins en PDF. Tout est expliqué dans <a href="/guide/professeur-principal-bulletins.html">le guide du professeur principal</a>.</p>
+
+  <h2>Essayer NoteaTrick</h2>
+  <p><a href="/noteatrick/">NoteaTrick</a> est gratuite, sans compte, et fonctionne hors ligne : les noms et les notes de tes élèves restent sur ton téléphone.</p>
+
+  <h2>Questions fréquentes</h2>
+  <details><summary>Comment calculer la moyenne et le rang dans un fichier Excel ?</summary><p>Dans Excel, la moyenne d'une période s'obtient avec SOMME et NB sur la moyenne des interrogations et les devoirs, arrondie avec ARRONDI ; le rang s'obtient avec RANG. NoteaTrick crée ce fichier automatiquement avec les formules déjà écrites.</p></details>
+  <details><summary>Comment exporter le tableau de notes en PDF ?</summary><p>Ouvre la classe, choisis l'onglet Tableau puis appuie sur PDF, ou utilise Partager › Tableau en PDF. NoteaTrick crée le document de la période affichée, avec les moyennes, les rangs et les statistiques de la classe.</p></details>
+  <details><summary>Comment traiter un élève absent à un devoir ?</summary><p>Ne saisis aucune note : la case reste vide, elle n'est pas comptée et l'élève n'est pas pénalisé. Saisis 0 uniquement pour une vraie note de zéro.</p></details>
+  <details><summary>Comment passer à la nouvelle année scolaire ?</summary><p>Archive l'année écoulée (sauvegarde et classeur Excel), puis repars avec des classes vides ou en gardant tes classes et ton emploi du temps. NoteaTrick le fait en un geste.</p></details>
+</main>
+<footer>
+  <p class="compteurs" id="compteurs" hidden>👁 <span data-compteur="TOTAL">—</span> visites · ⬇ <span data-compteur="telechargement-fastnotea">—</span> téléchargements de FastNotea · <span data-compteur="telechargement-noteatrick">—</span> de NoteaTrick · <a href="/statistiques/">statistiques publiques</a></p>
+  <p>© FASTEK · TGLD — Ouidah, Bénin</p>
+  <p class="petit">Ce site compte les visites et les téléchargements de façon anonyme, sans cookie.</p>
+</footer>
+</body>
+</html>
