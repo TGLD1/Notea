@@ -29,6 +29,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.fastek.sdk.FastekSDK
 import com.fastek.notea.NoteaApplication
 import com.fastek.notea.enseignant.data.repository.EnseignantRepository
 import com.fastek.notea.enseignant.rappel.RappelScheduler
@@ -41,6 +42,8 @@ class EnseignantActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Vérifie en arrière-plan si une mise à jour ou une information de FASTEK est disponible.
+        FastekSDK.init(this)
         // Plein écran : l'en-tête dégradé passe sous la barre d'état ; icônes de la barre d'état toujours claires.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT

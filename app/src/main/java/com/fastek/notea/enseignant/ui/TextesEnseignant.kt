@@ -38,7 +38,7 @@ object TextesEnseignant {
                 ),
                 SectionTexte(
                     "Hors ligne et sans compte",
-                    "Tout fonctionne sans internet et sans compte. Internet n'est utilisé que pour le don facultatif."
+                    "Tout fonctionne sans internet et sans compte. Internet n'est utilisé que pour le don facultatif et pour vérifier si une mise à jour est disponible."
                 ),
                 SectionTexte(
                     "Qui la développe",
@@ -122,8 +122,17 @@ object TextesEnseignant {
                         "pas internet."
                 ),
                 SectionTexte(
+                    "Mises à jour et informations de FASTEK",
+                    "Quand internet est disponible, NoteaTrick contacte le serveur de FASTEK à l'ouverture pour savoir si une " +
+                        "nouvelle version ou une information est disponible. Cet échange ne transmet que des informations " +
+                        "techniques : le nom et la version de l'application, la version d'Android, le modèle du téléphone et un " +
+                        "identifiant aléatoire de cette installation. Il ne contient ni tes classes, ni les noms ou les notes de " +
+                        "tes élèves, ni ton nom, ni ta position. FASTEK ne collecte aucune donnée personnelle et n'utilise ces " +
+                        "informations que pour te proposer les mises à jour."
+                ),
+                SectionTexte(
                     "Don en ligne (facultatif)",
-                    "C'est la seule fonction qui utilise internet. Le paiement est traité par FedaPay, notre prestataire de " +
+                    "Avec la vérification des mises à jour, c'est la seule fonction qui utilise internet. Le paiement est traité par FedaPay, notre prestataire de " +
                         "paiement, dans son propre formulaire : c'est FedaPay, et non NoteaTrick, qui reçoit les informations " +
                         "nécessaires au paiement (nom, numéro de téléphone Mobile Money ou données de carte bancaire). Notea ne " +
                         "voit, ne collecte et ne conserve aucune information de paiement ; elle est seulement informée du " +
@@ -132,7 +141,7 @@ object TextesEnseignant {
                 ),
                 SectionTexte(
                     "Ni publicité ni suivi",
-                    "NoteaTrick ne contient ni publicité ni outil de suivi."
+                    "NoteaTrick ne contient ni publicité ni outil de suivi de ton usage : l'application n'enregistre pas ce que tu fais."
                 ),
                 SectionTexte("Contact", "E-mail : $EMAIL")
             )
