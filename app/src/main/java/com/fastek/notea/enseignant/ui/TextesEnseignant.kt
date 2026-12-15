@@ -126,7 +126,7 @@ object TextesEnseignant {
                     "Quand internet est disponible, NoteaTrick contacte le serveur de FASTEK à l'ouverture pour savoir si une " +
                         "nouvelle version ou une information est disponible. Cet échange ne transmet que des informations " +
                         "techniques : le nom et la version de l'application, la version d'Android, le modèle du téléphone et un " +
-                        "identifiant aléatoire de cette installation. Il ne contient ni tes classes, ni les noms ou les notes de " +
+                        "identifiant technique de l'appareil, propre à cette application. Il ne contient ni tes classes, ni les noms ou les notes de " +
                         "tes élèves, ni ton nom, ni ta position. FASTEK ne collecte aucune donnée personnelle et n'utilise ces " +
                         "informations que pour te proposer les mises à jour."
                 ),

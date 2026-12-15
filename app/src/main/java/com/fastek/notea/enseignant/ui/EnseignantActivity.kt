@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,12 +39,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+/** Clé d'application du tableau de bord FASTEK (mises à jour et informations). */
+private const val CLE_SDK_FASTEK = "kemisophie"
+
 class EnseignantActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         // Vérifie en arrière-plan si une mise à jour ou une information de FASTEK est disponible.
-        FastekSDK.init(this)
+        FastekSDK.init(this, CLE_SDK_FASTEK)
+        FastekSDK.check(this)
         // Plein écran : l'en-tête dégradé passe sous la barre d'état ; icônes de la barre d'état toujours claires.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -75,7 +80,7 @@ private fun EnseignantApp(app: NoteaApplication) {
     var splashActif by rememberSaveable { mutableStateOf(true) }
 
     EnseignantTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(modifier = Modifier.fillMaxSize().imePadding(), color = MaterialTheme.colorScheme.background) {
             if (splashActif) {
                 SplashFastek(produit = "NoteaTrick", onTermine = { splashActif = false })
             } else {
