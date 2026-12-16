@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -257,8 +258,7 @@ private fun BlocCours(
     ) {
         Column {
             Text(
-                nomClasse, style = MaterialTheme.typography.titleSmall, color = couleur,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                nomClasse, style = MaterialTheme.typography.titleSmall, color = couleur
             )
             Text(
                 "${EmploiDuTemps.heure(cours.debut)}–${EmploiDuTemps.heure(cours.fin)}",
@@ -267,7 +267,7 @@ private fun BlocCours(
             if (cours.salle.isNotBlank()) {
                 Text(
                     cours.salle, style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (rappels.isNotEmpty()) {
@@ -334,9 +334,18 @@ private fun CoursDialog(
                     PuceChoix(nom, jour == i + 1) { jour = i + 1 }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                SaisieHeure("Début", debut, { debut = it })
-                SaisieHeure("Fin", fin, { fin = it })
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth < 370.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SaisieHeure("Début", debut, { debut = it })
+                        SaisieHeure("Fin", fin, { fin = it })
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        SaisieHeure("Début", debut, { debut = it })
+                        SaisieHeure("Fin", fin, { fin = it })
+                    }
+                }
             }
             Champ(salle, { salle = it }, "Salle (facultatif)")
             erreur?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

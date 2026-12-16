@@ -974,9 +974,12 @@ private fun GrilleTab(
                                 "${index + 1}.", Modifier.width(28.dp), style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.outline
                             )
+                            // Un nom trop long pour la colonne se fait défiler du doigt au lieu d'être coupé.
                             Text(
-                                nomComplet(inscrit), style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                                nomComplet(inscrit),
+                                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1, softWrap = false
                             )
                         }
                         Row(Modifier.weight(1f).horizontalScroll(defilement), verticalAlignment = Alignment.CenterVertically) {

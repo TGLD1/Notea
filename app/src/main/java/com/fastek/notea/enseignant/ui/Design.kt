@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -188,13 +189,15 @@ fun EnTete(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    titre, color = Color.White, style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                    titre, Modifier.horizontalScroll(rememberScrollState()),
+                    color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 1, softWrap = false
                 )
                 if (sousTitre != null) {
                     Text(
-                        sousTitre, color = Color.White.copy(alpha = 0.78f),
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        sousTitre, Modifier.horizontalScroll(rememberScrollState()),
+                        color = Color.White.copy(alpha = 0.78f),
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false
                     )
                 }
             }
