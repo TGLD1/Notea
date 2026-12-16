@@ -172,6 +172,7 @@ fun ClasseScreen(vm: ClasseViewModel, onRetour: () -> Unit) {
                 anneeScolaire = p.anneeScolaire,
                 nomClasse = c.nom,
                 libellePeriode = "$nomPeriode $numero",
+                abreviationPeriode = if (nomPeriode.startsWith("Trim", ignoreCase = true)) "Trim." else "Sem.",
                 professeurPrincipal = "${p.prenom} ${p.nom}".trim()
             )
             val fichier = creerFichierPdf(contexte, "Bulletins_${c.nom}_${nomPeriode}_$numero") { PdfBulletins.ecrire(bc, entete, it) }
@@ -356,8 +357,13 @@ private fun ElevesTab(inscrits: List<Inscrit>, vm: ClasseViewModel) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+        Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BoutonPlein("＋  Ajouter", { ajout = true }, Modifier.weight(1f))
                 BoutonContour("Coller une liste", { texteImporte = ""; reconnu = false; collage = true }, Modifier.weight(1f))
@@ -385,16 +391,16 @@ private fun ElevesTab(inscrits: List<Inscrit>, vm: ClasseViewModel) {
                 Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
             }
         }
-        if (inscrits.isEmpty()) {
-            EtatVide(
-                "🧑‍🎓", "Aucun élève",
-                "Ajoute-les un par un, ou colle une liste entière : un élève par ligne."
-            )
         }
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        if (inscrits.isEmpty()) {
+            item {
+                EtatVide(
+                    "🧑‍🎓", "Aucun élève",
+                    "Ajoute-les un par un, ou colle une liste entière : un élève par ligne."
+                )
+            }
+        }
+        run {
             itemsIndexed(inscrits, key = { _, i -> i.id }) { index, inscrit ->
                 CarteDouce(Modifier.fillMaxWidth(), onClick = { edition = inscrit }) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -679,7 +685,7 @@ private fun EvaluationDialog(onValider: (TypeNote, String) -> Unit, onFermer: ()
         annuler = { TextButton(onClick = onFermer) { Text("Annuler") } }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PuceChoix("Interrogation", type == TypeNote.INTERROGATION) { type = TypeNote.INTERROGATION }
                 PuceChoix("Devoir", type == TypeNote.DEVOIR) { type = TypeNote.DEVOIR }
             }
@@ -951,9 +957,9 @@ private fun GrilleTab(
                     interros.forEach { ev -> EnteteEvaluation(ev, evaluations, largeurCellule) }
                     EnteteColonne("Moy. I", largeurCellule)
                     devoirs.forEach { ev -> EnteteEvaluation(ev, evaluations, largeurCellule) }
-                    EnteteColonne("Moy.", largeurCellule)
-                    EnteteColonne("Rang", largeurCellule)
                 }
+                EnteteColonne("Moy.", largeurCellule)
+                EnteteColonne("Rang", largeurCellule)
             }
             HorizontalDivider()
             LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -985,12 +991,12 @@ private fun GrilleTab(
                                     focus.moveFocus(FocusDirection.Down)
                                 }
                             }
-                            CelluleMoyenne(ligne?.moyenne, largeurCellule)
-                            Text(
-                                ligne?.rang?.toString() ?: "—", Modifier.width(largeurCellule),
-                                textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall
-                            )
                         }
+                        CelluleMoyenne(ligne?.moyenne, largeurCellule)
+                        Text(
+                            ligne?.rang?.toString() ?: "—", Modifier.width(largeurCellule),
+                            textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall
+                        )
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }

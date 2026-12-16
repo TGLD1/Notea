@@ -1,6 +1,7 @@
 package com.fastek.notea.enseignant.data.pp
 
 import com.fastek.notea.data.local.entity.TypeEtablissement
+import com.fastek.notea.enseignant.domain.DetailPp
 import com.fastek.notea.enseignant.domain.ElevePp
 import com.fastek.notea.enseignant.domain.MatierePp
 import org.json.JSONArray
@@ -60,6 +61,21 @@ object FichierPp {
                                 "moyennes",
                                 JSONArray().apply { e.moyennes.forEach { m -> put(m ?: JSONObject.NULL) } }
                             )
+                            // Détail de chaque période : [moyenne des interrogations, devoir 1, devoir 2].
+                            put(
+                                "details",
+                                JSONArray().apply {
+                                    e.details.forEach { d ->
+                                        put(
+                                            JSONArray().apply {
+                                                put(d.interro ?: JSONObject.NULL)
+                                                put(d.devoir1 ?: JSONObject.NULL)
+                                                put(d.devoir2 ?: JSONObject.NULL)
+                                            }
+                                        )
+                                    }
+                                }
+                            )
                         }
                     )
                 }
@@ -87,12 +103,19 @@ object FichierPp {
             val eleves = (0 until tableau.length()).map { i ->
                 val o = tableau.getJSONObject(i)
                 val brutes = o.optJSONArray("moyennes") ?: JSONArray()
+                val detailsBruts = o.optJSONArray("details") ?: JSONArray()
                 ElevePp(
                     nom = o.getString("nom").trim(),
                     prenom = o.optString("prenom", "").trim(),
                     matricule = o.optString("matricule", "").trim(),
                     moyennes = (0 until brutes.length()).map { k ->
                         if (brutes.isNull(k)) null else brutes.getDouble(k).coerceIn(0.0, 20.0)
+                    },
+                    details = (0 until detailsBruts.length()).map { k ->
+                        val d = detailsBruts.optJSONArray(k) ?: JSONArray()
+                        fun valeur(j: Int): Double? =
+                            if (j >= d.length() || d.isNull(j)) null else d.getDouble(j).coerceIn(0.0, 20.0)
+                        DetailPp(valeur(0), valeur(1), valeur(2))
                     }
                 )
             }

@@ -42,7 +42,7 @@ class BulletinCalculatorTest {
 
     @Test
     fun `rang et effectif par matiere`() {
-        val maths1 = calculer(1).bulletins[0].lignes[0]
+        val maths1 = calculer(1).bulletins[0].lignes.first { it.matiere == "Mathématiques" }
         assertEquals(1, maths1.rang)
         assertEquals(2, maths1.effectif)
         assertEquals(24.0, maths1.points!!, 0.001)
@@ -55,8 +55,9 @@ class BulletinCalculatorTest {
         // Ama n'a pas de moyenne en mathématiques au 2e semestre : seule la matière notée compte (16 / 1).
         assertEquals(16.0, classe.bulletins[1].moyenneGenerale!!, 0.001)
         assertEquals(1, classe.bulletins[1].totalCoefficients)
-        assertNull(classe.bulletins[1].lignes[0].moyenne)
-        assertNull(classe.bulletins[1].lignes[0].rang)
+        val maths = classe.bulletins[1].lignes.first { it.matiere == "Mathématiques" }
+        assertNull(maths.moyenne)
+        assertNull(maths.rang)
     }
 
     @Test
@@ -101,5 +102,34 @@ class BulletinCalculatorTest {
         assertEquals("Passable", BulletinCalculator.appreciation(10.0))
         assertEquals("Insuffisant", BulletinCalculator.appreciation(9.99))
         assertEquals("Très faible", BulletinCalculator.appreciation(2.0))
+    }
+
+    @Test
+    fun `les disciplines suivent l'ordre alphabetique et la conduite vient en dernier`() {
+        val conduite = MatierePp(
+            "Conduite", "Surveillant", 1,
+            listOf(ElevePp("DOSSOU", "Jean", "", listOf(17.0)), ElevePp("KPEDE", "Ama", "", listOf(15.0)))
+        )
+        val classe = BulletinCalculator.calculer(
+            eleves, listOf(conduite, maths, francais), 1, 2, TypeEtablissement.PUBLIC
+        )
+        assertEquals(listOf("Français", "Mathématiques", "Conduite"), classe.bulletins[0].lignes.map { it.matiere })
+    }
+
+    @Test
+    fun `le detail de la periode est repris sur la ligne du bulletin`() {
+        val svt = MatierePp(
+            "SVT", "M. Dah", 2,
+            listOf(
+                ElevePp("DOSSOU", "Jean", "", listOf(14.67), listOf(DetailPp(14.0, 16.0, 14.0))),
+                ElevePp("KPEDE", "Ama", "", listOf(12.0), listOf(DetailPp(null, null, null)))
+            )
+        )
+        val ligne = BulletinCalculator.calculer(eleves, listOf(svt), 1, 1, TypeEtablissement.PUBLIC)
+            .bulletins[0].lignes[0]
+        assertEquals(14.0, ligne.interro!!, 0.001)
+        assertEquals(16.0, ligne.devoir1!!, 0.001)
+        assertEquals(14.0, ligne.devoir2!!, 0.001)
+        assertEquals(29.34, ligne.points!!, 0.001)
     }
 }

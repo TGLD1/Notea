@@ -1,13 +1,26 @@
 package com.fastek.notea.enseignant.domain
 
 import com.fastek.notea.data.local.entity.TypeEtablissement
+import com.fastek.notea.data.local.entity.TypeNote
 import com.fastek.notea.enseignant.data.entity.Evaluation
 import com.fastek.notea.enseignant.data.entity.Inscrit
 import com.fastek.notea.enseignant.data.entity.NoteEleve
 import com.fastek.notea.enseignant.data.entity.PeriodeClasse
 
-/** Moyennes d'un élève dans une matière, une par période (indice 0 = période 1) ; null tant qu'il n'a pas de moyenne. */
-data class ElevePp(val nom: String, val prenom: String, val matricule: String, val moyennes: List<Double?>)
+/** Le détail d'une période pour un élève : moyenne des interrogations et notes des deux devoirs. */
+data class DetailPp(val interro: Double?, val devoir1: Double?, val devoir2: Double?)
+
+/**
+ * Moyennes d'un élève dans une matière, une par période (indice 0 = période 1) ; null tant qu'il n'a pas de moyenne.
+ * [details] porte le détail de chaque période (interrogations et devoirs) quand le professeur l'a envoyé.
+ */
+data class ElevePp(
+    val nom: String,
+    val prenom: String,
+    val matricule: String,
+    val moyennes: List<Double?>,
+    val details: List<DetailPp> = emptyList()
+)
 
 /** Une matière telle qu'elle arrive au professeur principal : sa moyenne pour chaque élève de la classe. */
 data class MatierePp(val matiere: String, val professeur: String, val coefficient: Int, val eleves: List<ElevePp>)
@@ -19,6 +32,10 @@ data class LigneBulletin(
     val professeur: String,
     val coefficient: Int,
     val moyenne: Double?,
+    /** Détail de la période : moyenne des interrogations et devoirs (null si le fichier reçu ne les contient pas). */
+    val interro: Double? = null,
+    val devoir1: Double? = null,
+    val devoir2: Double? = null,
     /** Moyenne × coefficient, arrondie à 2 décimales. */
     val points: Double?,
     val rang: Int?,
@@ -62,6 +79,7 @@ fun moyennesParPeriode(
 ): List<ElevePp> {
     val parCle = notes.associate { (it.evaluationId to it.inscritId) to it.valeur }
     val moyennes = inscrits.map { MutableList<Double?>(nombrePeriodes) { null } }
+    val details = inscrits.map { MutableList(nombrePeriodes) { DetailPp(null, null, null) } }
     for (numero in 1..nombrePeriodes) {
         val periode = periodes.firstOrNull { it.numero == numero } ?: continue
         val evaluationsPeriode = evaluations.filter { it.periodeId == periode.id }
@@ -70,9 +88,18 @@ fun moyennesParPeriode(
                 parCle[ev.id to inscrit.id]?.let { NoteSaisie(ev.type, it) }
             }
             moyennes[i][numero - 1] = ClasseCalculator.moyenneEleve(saisies)
+            val devoirs = evaluationsPeriode
+                .filter { it.type == TypeNote.DEVOIR }
+                .sortedWith(compareBy({ it.date }, { it.id }))
+                .map { parCle[it.id to inscrit.id] }
+            details[i][numero - 1] = DetailPp(
+                interro = ClasseCalculator.moyenneInterro(saisies)?.let { ClasseCalculator.arrondir(it) },
+                devoir1 = devoirs.getOrNull(0),
+                devoir2 = devoirs.getOrNull(1)
+            )
         }
     }
-    return inscrits.mapIndexed { i, e -> ElevePp(e.nom, e.prenom, e.matricule, moyennes[i]) }
+    return inscrits.mapIndexed { i, e -> ElevePp(e.nom, e.prenom, e.matricule, moyennes[i], details[i]) }
 }
 
 /**
@@ -133,11 +160,15 @@ object BulletinCalculator {
 
     fun calculer(
         eleves: List<Identite>,
-        matieres: List<MatierePp>,
+        matieresRecues: List<MatierePp>,
         numeroPeriode: Int,
         nombrePeriodes: Int,
         type: TypeEtablissement
     ): BulletinClasse {
+        // Ordre du bulletin : alphabétique, la conduite en dernier.
+        val matieres = matieresRecues.sortedWith(
+            compareBy({ NomEleve.cle(it.matiere) == "conduite" }, { NomEleve.ordre(it.matiere) })
+        )
         val index = matieres.map { Index(it) }
 
         /** Moyenne de chaque élève dans chaque matière pour une période : [matière][élève]. */
@@ -172,11 +203,15 @@ object BulletinCalculator {
         val bulletins = eleves.mapIndexed { i, e ->
             val lignes = matieres.mapIndexed { m, matiere ->
                 val v = duPeriode[m][i]
+                val detail = index[m].trouver(e)?.details?.getOrNull(numeroPeriode - 1)
                 LigneBulletin(
                     matiere = matiere.matiere,
                     professeur = matiere.professeur,
                     coefficient = matiere.coefficient,
                     moyenne = v,
+                    interro = detail?.interro,
+                    devoir1 = detail?.devoir1,
+                    devoir2 = detail?.devoir2,
                     points = v?.let { ClasseCalculator.arrondir(it * matiere.coefficient) },
                     rang = rangsMatieres[m][i],
                     effectif = duPeriode[m].count { it != null },

@@ -35,6 +35,10 @@ object NomEleve {
         return cle(a.nom, a.prenom) == cle(b.nom, b.prenom)
     }
 
+    /** Texte sans accents ni majuscules, pour trier des intitulés dans l'ordre alphabétique. */
+    fun ordre(texte: String): String =
+        Normalizer.normalize(texte.trim(), Normalizer.Form.NFD).replace(MARQUES, "").lowercase()
+
     /** Première identité de [existants] qui désigne la même personne que [candidat], ou null. */
     fun trouverDoublon(candidat: Identite, existants: List<Identite>): Identite? =
         existants.firstOrNull { memePersonne(candidat, it) }
