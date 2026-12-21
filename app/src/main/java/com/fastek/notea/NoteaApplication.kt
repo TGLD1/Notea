@@ -2,6 +2,8 @@ package com.fastek.notea
 
 import android.app.Application
 import androidx.room.Room
+import com.fastek.notea.cloud.NtApi
+import com.fastek.notea.cloud.NtSession
 import com.fastek.notea.diagnostic.Journal
 import com.fastek.notea.enseignant.data.EnseignantDatabase
 import com.fastek.notea.enseignant.data.backup.ArchivesEnseignant
@@ -20,6 +22,10 @@ class NoteaApplication : Application() {
     val enseignantRepository: EnseignantRepository by lazy { EnseignantRepository(enseignantBase) }
 
     val sauvegardeEnseignant: SauvegardeEnseignant by lazy { SauvegardeEnseignant(enseignantBase) }
+
+    /** Compte Google et service de synchronisation (facultatif). */
+    val ntSession: NtSession by lazy { NtSession(this) }
+    val ntApi: NtApi by lazy { NtApi(ntSession) }
 
     val archivesEnseignant: ArchivesEnseignant by lazy {
         ArchivesEnseignant(File(filesDir, "archives_enseignant"), sauvegardeEnseignant, enseignantRepository)

@@ -38,7 +38,7 @@ object TextesEnseignant {
                 ),
                 SectionTexte(
                     "Hors ligne et sans compte",
-                    "Tout fonctionne sans internet et sans compte. Internet n'est utilisé que pour le don facultatif et pour vérifier si une mise à jour est disponible."
+                    "Tout fonctionne sans internet et sans compte. Internet n'est utilisé que pour le don facultatif et pour vérifier si une mise à jour est disponible. La connexion Google est facultative."
                 ),
                 SectionTexte(
                     "Qui la développe",
@@ -129,6 +129,15 @@ object TextesEnseignant {
                         "identifiant technique de l'appareil, propre à cette application. Il ne contient ni tes classes, ni les noms ou les notes de " +
                         "tes élèves, ni ton nom, ni ta position. FASTEK ne collecte aucune donnée personnelle et n'utilise ces " +
                         "informations que pour te proposer les mises à jour."
+                ),
+                SectionTexte(
+                    "Compte Google et synchronisation (facultatif)",
+                    "Si tu te connectes avec Google, NoteaTrick enregistre une copie de tes données dans un dossier caché de ton " +
+                        "propre Google Drive, que seule l'application peut lire. Le service de FASTEK ne fait que transmettre ces " +
+                        "données : il ne garde ni noms d'élèves ni notes. Il conserve seulement ton identifiant et ton e-mail Google, " +
+                        "un accès chiffré à ce dossier et les codes des classes que tu partages. Tu peux te déconnecter ou supprimer " +
+                        "ton compte de synchronisation à tout moment dans Réglages, Compte et synchronisation. Sans connexion, rien " +
+                        "de tout cela n'a lieu."
                 ),
                 SectionTexte(
                     "Don en ligne (facultatif)",

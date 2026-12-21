@@ -160,6 +160,9 @@ private fun Navigation(
         composable("parametres/sauvegarde") {
             SauvegardeEcran(manager = app.sauvegardeEnseignant, onRetour = { nav.popBackStack() })
         }
+        composable("parametres/compte") {
+            CompteScreen(app = app, onRetour = { nav.popBackStack() })
+        }
         composable("parametres/journal") {
             JournalEcran(onRetour = { nav.popBackStack() })
         }

@@ -60,6 +60,7 @@ fun ParametresScreen(onNaviguer: (String) -> Unit, onRetour: () -> Unit) {
             LigneReglage("🎓", "Nouvelle année scolaire", "Archiver l'année écoulée et repartir à zéro") { onNaviguer("parametres/annee") }
             LigneReglage("📦", "Archives", "Retrouver, partager ou restaurer les années passées") { onNaviguer("parametres/archives") }
             LigneReglage("💾", "Sauvegarde et restauration", "Garder tes classes et tes notes en sécurité") { onNaviguer("parametres/sauvegarde") }
+            LigneReglage("☁️", "Compte et synchronisation", "Sauvegarde dans ton Google Drive") { onNaviguer("parametres/compte") }
 
             TitreSection("AIDE ET INFORMATIONS", Modifier.padding(top = 8.dp))
             LigneReglage("🧮", "Comment sont calculées les moyennes", "Les règles de calcul, le rang, la moyenne annuelle") { onNaviguer("parametres/texte/calcul") }

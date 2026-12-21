@@ -113,5 +113,11 @@ dependencies {
     // Reconnaissance de texte sur l'appareil (modèle embarqué, aucune donnée envoyée) pour importer une liste d'élèves.
     implementation("com.google.mlkit:text-recognition:16.0.0")
 
+    // Connexion avec un compte Google (identité et accès au dossier caché du Drive) pour la sauvegarde et la synchronisation.
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
+
     testImplementation("junit:junit:4.13.2")
 }
