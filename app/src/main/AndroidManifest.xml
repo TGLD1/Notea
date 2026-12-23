@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Uniquement pour le don en ligne (FedaPay) : le reste de l'application fonctionne hors ligne. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Installation des mises à jour téléchargées par l'application elle-même. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".NoteaApplication"

@@ -45,12 +45,18 @@ package com.fastek.sdk
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import android.widget.ProgressBar
+import android.widget.Toast
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -211,12 +217,178 @@ object FastekSDK {
         val builder = AlertDialog.Builder(activity)
         builder.setTitle("Mise a jour disponible")
         builder.setMessage(message.toString())
-        builder.setPositiveButton("Mettre a jour") { _, _ -> openUrl(activity, url) }
+        builder.setPositiveButton("Mettre a jour") { _, _ -> Installer.start(activity, url) }
         if (!forced) builder.setNegativeButton("Plus tard", null)
         val dialog = builder.create()
         dialog.setCancelable(!forced)
         dialog.setCanceledOnTouchOutside(!forced)
         dialog.show()
+    }
+
+    /**
+     * Téléchargement et installation de la mise à jour sans quitter l'application.
+     * Android impose toujours l'accord de l'utilisateur (un appui sur « Installer ») ; seul le téléchargement
+     * est automatique. Une mise à jour signée avec une autre clé que l'application installée est refusée par le système.
+     */
+    private object Installer {
+        private const val ACTION = "com.fastek.sdk.INSTALL_STATUS"
+        private var receiver: BroadcastReceiver? = null
+
+        fun start(activity: Activity, url: String) {
+            if (!url.startsWith("https://")) {
+                FastekSDK.openUrl(activity, url)
+                return
+            }
+            if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+                AlertDialog.Builder(activity)
+                    .setTitle("Autorisation nécessaire")
+                    .setMessage(
+                        "Pour installer la mise à jour directement, autorise l'application à installer des applications, " +
+                            "puis reviens et relance la mise à jour."
+                    )
+                    .setPositiveButton("Autoriser") { _, _ ->
+                        activity.startActivity(
+                            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName))
+                        )
+                    }
+                    .setNegativeButton("Annuler", null)
+                    .show()
+                return
+            }
+
+            val barre = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal)
+            barre.isIndeterminate = true
+            barre.max = 100
+            barre.setPadding(48, 32, 48, 8)
+            val fenetre = AlertDialog.Builder(activity)
+                .setTitle("Téléchargement de la mise à jour")
+                .setView(barre)
+                .setCancelable(false)
+                .create()
+            fenetre.show()
+
+            val ctx = activity.applicationContext
+            FastekSDK.executor.execute {
+                try {
+                    telechargerEtInstaller(ctx, url) { pourcent ->
+                        activity.runOnUiThread {
+                            barre.isIndeterminate = false
+                            barre.progress = pourcent
+                        }
+                    }
+                    activity.runOnUiThread { if (fenetre.isShowing) fenetre.dismiss() }
+                } catch (e: Exception) {
+                    Log.w(FastekSDK.TAG, "Mise à jour impossible : " + (e.message ?: ""))
+                    activity.runOnUiThread {
+                        if (fenetre.isShowing) fenetre.dismiss()
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            AlertDialog.Builder(activity)
+                                .setTitle("Téléchargement impossible")
+                                .setMessage("Vérifie ta connexion internet, puis réessaie. Tu peux aussi télécharger la mise à jour depuis le site.")
+                                .setPositiveButton("Ouvrir le site") { _, _ -> FastekSDK.openUrl(activity, url) }
+                                .setNegativeButton("Fermer", null)
+                                .show()
+                        }
+                    }
+                }
+            }
+        }
+
+        private fun telechargerEtInstaller(ctx: Context, url: String, progression: (Int) -> Unit) {
+            val installateur = ctx.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setAppPackageName(ctx.packageName)
+            // Android 12 et plus : une mise à jour peut s'installer sans confirmation quand c'est cette application
+            // qui a installé la version précédente.
+            if (Build.VERSION.SDK_INT >= 31) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+            val idSession = installateur.createSession(params)
+            val session = installateur.openSession(idSession)
+            var conn: HttpURLConnection? = null
+            try {
+                conn = URL(url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 20000
+                conn.readTimeout = 30000
+                if (conn.responseCode != 200) throw IllegalStateException("HTTP " + conn.responseCode)
+                val total = conn.contentLengthLong
+                session.openWrite("package", 0, if (total > 0) total else -1).use { sortie ->
+                    conn.inputStream.use { entree ->
+                        val tampon = ByteArray(64 * 1024)
+                        var lus = 0L
+                        var dernier = -1
+                        while (true) {
+                            val n = entree.read(tampon)
+                            if (n < 0) break
+                            sortie.write(tampon, 0, n)
+                            lus += n
+                            if (total > 0) {
+                                val pct = (lus * 100 / total).toInt()
+                                if (pct != dernier) {
+                                    dernier = pct
+                                    progression(pct)
+                                }
+                            }
+                        }
+                        sortie.flush()
+                        session.fsync(sortie)
+                    }
+                }
+                surveillerInstallation(ctx)
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val retour = PendingIntent.getBroadcast(ctx, idSession, Intent(ACTION).setPackage(ctx.packageName), flags)
+                session.commit(retour.intentSender)
+            } catch (e: Exception) {
+                session.abandon()
+                throw e
+            } finally {
+                conn?.disconnect()
+                session.close()
+            }
+        }
+
+        /** Reçoit l'avancement de l'installation : ouvre la confirmation du système, ou signale un échec. */
+        private fun surveillerInstallation(ctx: Context) {
+            receiver?.let {
+                try {
+                    ctx.unregisterReceiver(it)
+                } catch (e: Exception) {
+                    // déjà retiré
+                }
+            }
+            val r = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    val statut = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+                    if (statut == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                        val confirmation: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+                            i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            i.getParcelableExtra(Intent.EXTRA_INTENT)
+                        }
+                        if (confirmation != null) {
+                            confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            c.startActivity(confirmation)
+                        }
+                        return
+                    }
+                    if (statut != PackageInstaller.STATUS_SUCCESS) {
+                        val detail = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+                        Toast.makeText(c, "Installation non terminée. " + detail, Toast.LENGTH_LONG).show()
+                    }
+                    try {
+                        c.unregisterReceiver(this)
+                    } catch (e: Exception) {
+                        // déjà retiré
+                    }
+                    receiver = null
+                }
+            }
+            val filtre = IntentFilter(ACTION)
+            if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(r, filtre, Context.RECEIVER_NOT_EXPORTED)
+            else ctx.registerReceiver(r, filtre)
+            receiver = r
+        }
     }
 
     private fun showAnnouncement(activity: Activity, announcement: JSONObject?) {
